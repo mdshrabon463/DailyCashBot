@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Daily Cash Bot</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <!-- FIREBASE SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root { --bg: #f0f4f8; --primary: #2563eb; --secondary: #64748b; --success: #16a34a; --white: #ffffff; --shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        body { margin: 0; padding: 20px; font-family: sans-serif; background: var(--bg); user-select: none; padding-bottom: 90px; }
+        .app-branding { text-align: center; margin-bottom: 25px; }
+        .app-name { font-size: 26px; font-weight: 900; color: var(--primary); margin: 0; text-transform: uppercase; }
+        .app-bio { font-size: 13px; color: var(--secondary); margin: 6px 0 0 0; }
+        .header { background: var(--white); padding: 15px; border-radius: 16px; display: flex; align-items: center; margin-bottom: 20px; box-shadow: var(--shadow); }
+        .avatar { width: 52px; height: 52px; border-radius: 50%; margin-right: 15px; object-fit: cover; border: 2px solid var(--primary); }
+        .stats-row { display: flex; gap: 12px; margin-bottom: 12px; }
+        .box { flex: 1; background: var(--white); padding: 16px 10px; text-align: center; border-radius: 14px; box-shadow: var(--shadow); }
+        .val { font-size: 24px; font-weight: 800; display: block; margin-bottom: 4px; }
+        .lbl { font-size: 11px; color: #94a3b8; text-transform: uppercase; font-weight: 700; }
+        .income-text { color: #dc2626; } .ads-text { color: #d97706; } .done-text { color: var(--success); } .target-text { color: var(--primary); }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 25px; }
+        .btn { border: none; padding: 12px 2px; border-radius: 8px; font-size: 11px; background: #e2e8f0; color: #475569; font-weight: 700; box-shadow: 0 2px 0 #cbd5e1; cursor: pointer; }
+        .btn.done { background: var(--success); color: white; box-shadow: 0 2px 0 #14532d; pointer-events: none; }
+        .btn.active { background: #fbbf24; color: #78350f; border: 2px solid #b45309; animation: pulse 1s infinite; }
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.98); z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; display: none; }
+        .timer-circle { width: 100px; height: 100px; border-radius: 50%; border: 8px solid #f1f5f9; border-top: 8px solid var(--primary); display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: 800; color: var(--primary); animation: spin 1s linear infinite; margin-bottom: 25px; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .stop-btn { position: fixed; bottom: 20px; right: 20px; left: 20px; background: linear-gradient(135deg, #ef4444, #b91c1c); color: white; border: none; padding: 16px; border-radius: 16px; font-weight: 800; text-transform: uppercase; width: calc(100% - 40px); z-index: 100; }
+    </style>
+</head>
+<body>
+    <div class="app-branding">
+        <h1 class="app-name" id="dispAppName">Daily Cash Bot</h1>
+        <p class="app-bio" id="dispAppBio">Loading...</p>
+    </div>
+
+    <div class="header">
+        <img id="uPic" class="avatar" src="https://via.placeholder.com/50">
+        <div class="u-info">
+            <h3 id="uName">Checking User...</h3>
+            <p id="uID">Please wait...</p>
+        </div>
+    </div>
+
+    <div class="stats-row">
+        <div class="box">
+            <span class="val income-text">৳<span id="totalIncome">0.00</span></span>
+            <span class="lbl">Total Income</span>
+        </div>
+        <div class="box">
+            <span class="val ads-text" id="totalAds">0</span>
+            <span class="lbl">Total Ads</span>
+        </div>
+    </div>
+
+    <div class="stats-row">
+        <div class="box">
+            <span class="val done-text" id="doneDisp">0</span>
+            <span class="lbl">Task Done</span>
+        </div>
+        <div class="box">
+            <span class="val target-text" id="dailyTarget">2000</span>
+            <span class="lbl">Daily Target</span>
+        </div>
+    </div>
+
+    <div class="grid" id="gridArea"></div>
+    <button class="stop-btn" onclick="stopAll()">STOP WORKING</button>
+
+    <div class="overlay" id="overlay">
+        <div class="timer-circle" id="timer">15</div>
+        <h2 style="color:#1e293b; margin:0;">Watching Ad...</h2>
+        <p style="color:#64748b; margin-top:5px;">Task #<span id="taskNum">1</span></p>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. FIREBASE CONFIGURATION (Replace This)
+        // ==========================================
+        const firebaseConfig = {
+  apiKey: "AIzaSyB5Il8FnV8Aq0o5PxGQLgC0GYPVKgK4HJ4",
+  authDomain: "dailycashbot-fa1af.firebaseapp.com",
+  projectId: "dailycashbot-fa1af",
+  storageBucket: "dailycashbot-fa1af.firebasestorage.app",
+  messagingSenderId: "501413526694",
+  appId: "1:501413526694:web:c2e5f5970a649cf8e30867"
+};
+        
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // ==========================================
+        // GLOBAL VARIABLES
+        // ==========================================
+        let userData = null;
+        let appConfig = {
+            reward: 0.50,
+            limit: 2000,
+            maintenance: 'off',
+            zoneId: '10047387',
+            sdkName: 'show_10047387',
+            adTimer: 15
+        };
+        
+        const tg = window.Telegram.WebApp;
+        tg.ready(); tg.expand();
+        
+        // Telegram User info or Fallback for browser testing
+        const u = tg.initDataUnsafe.user || { id: "test_user_01", first_name: "Test", last_name: "User", username: "tester" };
+        const userID = u.id.toString();
+
+        // Load Monetag Script Dynamically based on Settings
+        function loadAdScript(zoneId, sdkName) {
+            const script = document.createElement('script');
+            script.src = "//libtl.com/sdk.js?t=" + new Date().getTime(); 
+            script.setAttribute('data-zone', zoneId);
+            script.setAttribute('data-sdk', sdkName);
+            document.head.appendChild(script);
+        }
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+        window.onload = async () => {
+            // 1. Load App Settings from Firebase
+            await loadSettings();
+            
+            // 2. Load User Data from Firebase
+            loadUser();
+        };
+
+        async function loadSettings() {
+            try {
+                const doc = await db.collection('settings').doc('config').get();
+                if (doc.exists) {
+                    const data = doc.data();
+                    appConfig.reward = parseFloat(data.rewardPerTask) || 0.50;
+                    appConfig.limit = parseInt(data.dailyLimit) || 2000;
+                    appConfig.maintenance = data.maintenanceMode || 'off';
+                    appConfig.zoneId = data.zoneId || '10047387';
+                    appConfig.sdkName = data.sdkName || 'show_10047387';
+                    appConfig.adTimer = parseInt(data.adTimer) || 15;
+
+                    // UI Updates
+                    document.getElementById('dispAppName').innerText = data.appName || "Daily Cash Bot";
+                    document.getElementById('dispAppBio').innerText = data.appBio || "Earn Money";
+                    document.getElementById('dailyTarget').innerText = appConfig.limit;
+
+                    // Load Ad Script
+                    loadAdScript(appConfig.zoneId, appConfig.sdkName);
+
+                    if(appConfig.maintenance === 'on') {
+                        document.body.innerHTML = "<h2 style='text-align:center; padding:50px;'>⚠️ Maintenance Mode On</h2>";
+                        return;
+                    }
+                }
+            } catch (error) { console.error("Settings Error:", error); }
+        }
+
+        function loadUser() {
+            // UI Profile Set
+            document.getElementById('uName').innerText = `${u.first_name} ${u.last_name || ''}`;
+            document.getElementById('uID').innerText = "@" + (u.username || userID);
+            if(u.photo_url) document.getElementById('uPic').src = u.photo_url;
+
+            // Listen to Realtime User Data
+            db.collection('users').doc(userID).onSnapshot((doc) => {
+                if (doc.exists) {
+                    userData = doc.data();
+                    if(userData.status === 'banned') {
+                        document.body.innerHTML = "<h2 style='color:red; text-align:center; margin-top:50px;'>🚫 YOU ARE BANNED</h2>";
+                        stopAll();
+                        return;
+                    }
+                    updateDashboard();
+                    
+                    // Auto-start logic if coming from reload
+                    if(localStorage.getItem('isRunning') === 'true' && userData.todayCount < appConfig.limit) {
+                        renderGrid();
+                        setTimeout(() => startTaskLogic(userData.todayCount + 1), 1500);
+                    } else {
+                        renderGrid();
+                    }
+                } else {
+                    // Create New User
+                    createUser();
+                }
+            });
+        }
+
+        function createUser() {
+            const newUser = {
+                uid: userID,
+                name: `${u.first_name} ${u.last_name || ''}`,
+                username: u.username || 'none',
+                balance: 0.00,
+                totalAds: 0,
+                todayCount: 0,
+                status: 'active',
+                joinedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            db.collection('users').doc(userID).set(newUser);
+        }
+
+        function updateDashboard() {
+            document.getElementById('doneDisp').innerText = userData.todayCount;
+            document.getElementById('totalAds').innerText = userData.totalAds;
+            document.getElementById('totalIncome').innerText = userData.balance.toFixed(2);
+        }
+
+        function renderGrid() {
+            let html = '';
+            let current = userData ? userData.todayCount + 1 : 1;
+            // Render only next 20 tasks to avoid heavy DOM
+            let maxRender = Math.min(current + 20, appConfig.limit);
+
+            for(let i=1; i<= appConfig.limit; i++){
+                // Simplified rendering for performance: Only show relevant buttons
+                // or you can just show "Next Task" button.
+                // Keeping grid logic:
+                let cls = 'btn';
+                if(i < current) cls += ' done';
+                
+                // Only render buttons that are done or close to done
+                if(i < current + 12) {
+                    html += `<button id="btn-${i}" class="${cls}" onclick="manualStart(${i})">Task ${i}</button>`;
+                }
+            }
+            document.getElementById('gridArea').innerHTML = html;
+        }
+
+        // ==========================================
+        // TASK LOGIC
+        // ==========================================
+        function manualStart(idx) {
+            let current = userData.todayCount + 1;
+            if(idx !== current) return; // Can only click current task
+            
+            localStorage.setItem('isRunning', 'true');
+            window.location.reload();
+        }
+
+        function startTaskLogic(idx) {
+            if(idx > appConfig.limit) {
+                stopAll(); return;
+            }
+
+            document.getElementById('overlay').style.display = 'flex';
+            document.getElementById('taskNum').innerText = idx;
+            
+            // Highlight Button if exists
+            let btn = document.getElementById(`btn-${idx}`);
+            if(btn) btn.classList.add('active');
+
+            // Show Ad
+            let sdk = appConfig.sdkName;
+            if(window[sdk]) {
+                window[sdk]().catch(e => console.log("Ad Error:", e));
+            }
+
+            // Timer
+            let timeLeft = appConfig.adTimer;
+            document.getElementById('timer').innerText = timeLeft;
+
+            let interval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timer').innerText = timeLeft;
+
+                if(timeLeft <= 0) {
+                    clearInterval(interval);
+                    completeTaskInFirebase();
+                }
+            }, 1000);
+        }
+
+        function completeTaskInFirebase() {
+            // Update Firestore Atomically
+            const userRef = db.collection('users').doc(userID);
+            
+            userRef.update({
+                balance: firebase.firestore.FieldValue.increment(appConfig.reward),
+                totalAds: firebase.firestore.FieldValue.increment(1),
+                todayCount: firebase.firestore.FieldValue.increment(1),
+                lastActive: firebase.firestore.FieldValue.serverTimestamp()
+            }).then(() => {
+                // Reload Page for Next Task
+                document.getElementById('timer').innerText = "OK";
+                localStorage.setItem('isRunning', 'true');
+                setTimeout(() => window.location.reload(), 500);
+            }).catch(err => {
+                console.error("Update failed", err);
+                alert("Connection Error. Try again.");
+                stopAll();
+            });
+        }
+
+        function stopAll() {
+            localStorage.setItem('isRunning', 'false');
+            document.getElementById('overlay').style.display = 'none';
+            alert("Stopped.");
+            window.location.reload();
+        }
+
+    </script>
+</body>
+</html>
